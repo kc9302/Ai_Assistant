@@ -1,0 +1,48 @@
+[project]
+name = "ai-assistant-backend"
+version = "2.0.0"
+description = "LangGraph-based personal assistant agent (FastAPI backend)"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "aiosqlite>=0.20",
+    "requests>=2.32",
+    "dateparser>=1.2",
+    # Agent framework
+    "langchain-core>=0.3",
+    "langchain-community>=0.3",
+    "langchain-text-splitters>=0.3",
+    "langgraph>=0.2",
+    "langgraph-checkpoint-sqlite>=2.0",
+    # Providers
+    "langchain-ollama>=0.2",
+    "ollama>=0.4",
+    "langchain-openai>=0.2",
+    "langchain-anthropic>=0.3",
+    "anthropic>=0.40",
+    # Embeddings / RAG
+    "faiss-cpu>=1.8",
+    "langchain-huggingface>=0.1",
+    "sentence-transformers>=3.0",
+    # Google Calendar
+    "google-api-python-client>=2.140",
+    "google-auth>=2.30",
+    "google-auth-oauthlib>=1.2",
+    "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.uv]
+package = false

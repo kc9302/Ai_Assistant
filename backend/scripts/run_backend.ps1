@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("ollama", "lmstudio")]
+    [ValidateSet("ollama", "lmstudio", "claude")]
     [string]$Profile = "ollama",
     [string]$BindAddress = "0.0.0.0",
     [int]$Port = 8000,

@@ -4,8 +4,8 @@ import logging
 from typing import Any
 
 import requests
-from langchain_community.chat_models import ChatOpenAI
-from langchain_community.embeddings import OpenAIEmbeddings
+from langchain_openai import ChatOpenAI
+from langchain_openai import OpenAIEmbeddings
 
 from app.core.settings import settings
 from app.llm.providers.base import LLMProvider, ProviderHealth

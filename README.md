@@ -5,7 +5,7 @@
 
   [![Project Version](https://img.shields.io/badge/version-1.6.0-blue.svg?style=flat-square)](https://github.com/your-repo)
   [![Tech Stack](https://img.shields.io/badge/stack-Python%20%7C%20Flutter-673ab7.svg?style=flat-square)](#기술-스택)
-  [![LLM](https://img.shields.io/badge/LLM-Gemma%20%7C%20GPT--OSS-orange.svg?style=flat-square)](#llm-provider-configuration)
+  [![LLM](https://img.shields.io/badge/LLM-Claude%20API%20%7C%20Ollama%20%7C%20LM%20Studio-orange.svg?style=flat-square)](docs/getting_started.md)
   [![License](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](LICENSE)
 </div>
 
@@ -55,7 +55,8 @@
 
 - **Backend**: FastAPI, LangGraph, LangChain, Pydantic, aiosqlite, FAISS
 - **Frontend**: Flutter (Provider/Domain/Data Clean Architecture)
-- **Infrastructure**: Ollama (Local LLM Serving), Google Calendar API
+- **LLM Providers**: Claude API (Anthropic, 호스팅 / 데모용), Ollama (로컬 GPU), LM Studio — `LLM_PROVIDER` 한 줄로 전환
+- **Infrastructure**: Google Calendar API, HuggingFace 로컬 임베딩 (Claude 프로파일)
 
 ---
 

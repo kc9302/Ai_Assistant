@@ -12,4 +12,8 @@ def get_provider() -> LLMProvider:
         return OllamaProvider()
     if provider_name in {"lmstudio", "lm-studio", "lm_studio"}:
         return LmStudioProvider()
+    if provider_name in {"claude", "anthropic"}:
+        from app.llm.providers.claude import ClaudeProvider
+
+        return ClaudeProvider()
     raise ValueError(f"Unsupported LLM provider: {settings.LLM_PROVIDER}")

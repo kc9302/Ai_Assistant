@@ -47,7 +47,8 @@
    ```powershell
    # 1) 의존성 설치 및 가상환경 동기화 (루트 디렉토리에서 실행)
    # .venv 가상환경이 없으면 자동으로 생성됩니다.
-   uv sync
+   cd backend
+   uv sync --extra dev
 
    # 2) 가상환경 활성화
    # Windows (Powershell)
@@ -83,7 +84,7 @@
 
    **LLM Provider 전환 (선택)**
    ```text
-   # Provider switch (ollama | lmstudio)
+   # Provider switch (ollama | lmstudio | claude)
    LLM_PROVIDER=ollama
    LLM_BASE_URL=http://localhost:11434
    LLM_API_KEY=
@@ -92,6 +93,19 @@
    LLM_MODEL_PLANNER=gpt-oss:20b
    LLM_MODEL_EXECUTOR=gpt-oss:20b
    ```
+   Claude API 사용 시 (로컬 GPU/Ollama 불필요, 데모·배포용 권장):
+   ```text
+   LLM_PROVIDER=claude
+   LLM_BASE_URL=
+   ANTHROPIC_API_KEY=sk-ant-...        # 또는 셸 환경변수로 export
+   LLM_MODEL=claude-opus-5             # 비용 절감 시 claude-sonnet-5 / claude-haiku-4-5
+   LLM_MODEL_ROUTER=claude-haiku-4-5
+   EMBEDDING_PROVIDER=huggingface      # Anthropic은 임베딩 API가 없어 로컬 모델 사용
+   LLM_EMBEDDING_MODEL=intfloat/multilingual-e5-small
+   ```
+   `backend/.env.claude` 프로파일이 준비되어 있으니 `.\scripts\run_backend.ps1 -Profile claude` 로 바로 실행할 수 있습니다.
+   임베딩 백엔드를 바꾸면 `backend/data/travel_index` 를 삭제해 FAISS 인덱스를 재생성해야 합니다.
+
    LM Studio 사용 시:
    ```text
    LLM_PROVIDER=lmstudio
