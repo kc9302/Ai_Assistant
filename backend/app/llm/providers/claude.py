@@ -9,8 +9,8 @@ Differences from the local providers that this class absorbs:
 * No local model lifecycle: ``keep_alive``, ``prime`` and ``unload`` are no-ops.
 * Ollama-only tuning knobs (``num_gpu``, ``num_ctx``, ``format`` ...) are dropped.
 * Claude 4.6+ models reject ``temperature``/``top_p``/``top_k`` when thinking is
-  on, so sampling parameters are never forwarded. Determinism for the JSON
-  router/planner comes from the prompt plus ``extract_json`` in ``graph.py``.
+  on, so sampling parameters are never forwarded. Router/planner/executor use
+  native structured output (see ``app.agent.structured``).
 * Anthropic has no embeddings endpoint, so embeddings come from
   ``app.llm.embeddings`` (HuggingFace local model by default).
 """
@@ -50,6 +50,7 @@ DEFAULT_CLAUDE_MODEL = "claude-opus-5"
 
 class ClaudeProvider(LLMProvider):
     name = "claude"
+    supports_structured_output = True
 
     def __init__(self) -> None:
         self._api_key = settings.ANTHROPIC_API_KEY or settings.LLM_API_KEY

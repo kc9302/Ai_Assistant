@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 class OllamaProvider(LLMProvider):
     name = "ollama"
+    supports_structured_output = False
 
     def __init__(self) -> None:
         self._base_url = settings.LLM_BASE_URL

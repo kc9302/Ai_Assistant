@@ -16,6 +16,9 @@ class ProviderHealth:
 
 class LLMProvider(Protocol):
     name: str
+    # True when the chat model returns schema-valid objects natively (tool-use based).
+    # Local OSS models keep the defensive manual JSON parsing path.
+    supports_structured_output: bool
 
     def get_chat_model(
         self,

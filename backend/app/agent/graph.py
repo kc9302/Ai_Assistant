@@ -41,7 +41,6 @@ from datetime import datetime, timedelta
 import json # Added import
 from app.core.google_auth import get_calendar_service # Added import
 from app.services.context_manager import context_manager # Added import
-from app.core.utils import extract_json # Added import
 from app.core.datetime_utils import now_kst
 
 TRAVEL_ROUTER_HINTS = (
@@ -265,26 +264,13 @@ base_router_parser = PydanticOutputParser(pydantic_object=RouterResponse)
 base_planner_parser = PydanticOutputParser(pydantic_object=PlannerResponse)
 base_executor_parser = PydanticOutputParser(pydantic_object=ExecutorResponse)
 
+from app.agent.structured import invoke_structured, StructuredOutputError
 
-def fix_json_with_llm(json_str: str, error: str, parser):
-    """Custom fallback fixer for malformed JSON using the 27B model."""
-    logger.info("Attempting to fix malformed JSON with Remote LLM...")
-    llm = get_llm(model=settings.LLM_MODEL_PLANNER, format="json", is_complex=True)
-    
-    prompt = f"""The following text was expected to be a valid JSON but parsing failed. 
-Error: {error}
-Raw Text: 
-{json_str}
 
-Please extract and fix the JSON. Respond ONLY with the fixed JSON object.
-"""
-    try:
-        response = llm.invoke(prompt)
-        fixed_content = extract_json(response.content)
-        return parser.parse(fixed_content)
-    except Exception as e:
-        logger.error(f"JSON Fixing failed: {e}")
-        raise e
+def _structured(schema, messages, *, model: str, is_complex: bool = False):
+    """Provider-aware structured call. `get_llm` is passed explicitly so tests can patch it."""
+    return invoke_structured(schema, messages, llm_factory=get_llm, model=model, is_complex=is_complex)
+
 
 def router_node(state: AgentState, config):
     """
@@ -328,24 +314,8 @@ You are a STERN AI ROUTER. You ONLY output JSON. NO CHAT.
     logger.info(f"Invoking Router ({settings.LLM_MODEL_ROUTER})...")
     start_t = time.time()
     try:
-        primary_llm = get_llm(model=settings.LLM_MODEL_ROUTER, format="json")
-        fallback_llm = get_llm(model=settings.LLM_MODEL_ROUTER, format="")
-        modern_llm = primary_llm.with_fallbacks([fallback_llm])
-        
-        response = modern_llm.invoke(prompt)
-        content = response.content
-        json_str = extract_json(content)
-        if not json_str:
-             logger.warning("Router returned empty or invalid JSON. Defaulting to 'complex'. Content: " + str(content[:100]))
-             # Ensure we don't return an empty string/message
-             return {"router_mode": "complex"}
-        
-        try:
-            parsed = base_router_parser.parse(json_str)
-        except Exception as parse_err:
-            logger.warning(f"Router JSON parse failed. Attempting fix... Error: {parse_err}")
-            parsed = fix_json_with_llm(json_str, str(parse_err), base_router_parser)
-                
+        parsed = _structured(RouterResponse, prompt, model=settings.LLM_MODEL_ROUTER)
+
         logger.info(f"Router Decision: {parsed.mode} in {time.time()-start_t:.2f}s")
         if is_travel_query(last_user_message) and parsed.mode in ("answer", "simple"):
             logger.info("Router override: travel query -> complex")
@@ -513,10 +483,8 @@ def planner(state: AgentState, config):
                 "intent_summary": f"Summarize {last_tool_msg.name}"
             }
     
-    logger.info(f"Invoking Remote Planner ({settings.LLM_MODEL_PLANNER}) - JSON Mode")
-    remote_llm = get_llm(model=settings.LLM_MODEL_PLANNER, format="json", is_complex=True) # Enable Dual GPU for Reasoning
-    # structured_llm = remote_llm.with_structured_output(PlannerResponse) # Removed for OSS compatibility
-    
+    logger.info(f"Invoking Remote Planner ({settings.LLM_MODEL_PLANNER}) - structured output")
+
     system_prompt = f"""[Identity]
 You are a PROFESSIONAL PLANNER. YOU ONLY OUTPUT JSON.
 
@@ -588,33 +556,13 @@ You are a PROFESSIONAL PLANNER. YOU ONLY OUTPUT JSON.
     logger.info(f"Submitting to Remote Planner...")
     start_t = time.time()
     try:
-        # Modern LangChain Pattern: Fallback from JSON mode to Normal mode automatically
-        # format="json" may fail or return empty on some local models. 
-        # .with_fallbacks handles the switch if the first call raises an exception.
-        primary_llm = get_llm(model=settings.LLM_MODEL_PLANNER, format="json", is_complex=True)
-        fallback_llm = get_llm(model=settings.LLM_MODEL_PLANNER, format="", is_complex=True)
-        
-        modern_llm = primary_llm.with_fallbacks([fallback_llm])
-        
-        response = modern_llm.invoke(prompt_messages)
-        content = response.content
-        
-        if not content or not content.strip():
-             # If even fallback returned empty, try one last time with fresh fallback instance
-             logger.warning("Modern LLM returned empty content. Final manual retry...")
-             response = fallback_llm.invoke(prompt_messages)
-             content = response.content
-
-        json_str = extract_json(content)
-        if not json_str:
-            logger.warning(f"Planner returned non-JSON content. Using raw content for parsing.")
-            json_str = content
-
+        # Provider-aware: Claude -> native structured output; Ollama/LM Studio ->
+        # JSON mode + fallback + extract_json + LLM repair (see app/agent/structured.py).
         try:
-            parsed = base_planner_parser.parse(json_str)
-        except Exception as parse_err:
-            logger.warn(f"Planner JSON parse failed: {parse_err}. Raw content: {json_str}. Attempting fix...")
-            
+            parsed = _structured(PlannerResponse, prompt_messages, model=settings.LLM_MODEL_PLANNER, is_complex=True)
+        except StructuredOutputError as parse_err:
+            logger.warning(f"Planner structured output failed: {parse_err}")
+
             # FALLBACK for Deletion: If parsing fails but user wants deletion, force a delete action
             if last_user_msg and any(kw in last_user_msg for kw in ["삭제", "취소", "delete", "cancel", "remove"]):
                 logger.info("Planner fallback: Deletion intent detected despite parse failure. Forcing 'execute' mode.")
@@ -625,17 +573,14 @@ You are a PROFESSIONAL PLANNER. YOU ONLY OUTPUT JSON.
                     language=language_code
                 )
             else:
-                try:
-                    parsed = fix_json_with_llm(json_str, str(parse_err), base_planner_parser)
-                except:
-                    # Final fallback: if everything fails, return a plan mode response to avoid complete crash
-                    logger.error("All JSON parsing and fixing failed. Using emergency plan response.")
-                    parsed = PlannerResponse(
-                        mode="plan",
-                        assistant_message="죄송합니다. 요청을 이해했지만 처리하는 중에 기술적인 문제가 발생했습니다. (JSON 파싱 오류)",
-                        language=language_code
-                    )
-        
+                # Final fallback: return a plan mode response to avoid a complete crash
+                logger.error("All JSON parsing and fixing failed. Using emergency plan response.")
+                parsed = PlannerResponse(
+                    mode="plan",
+                    assistant_message="죄송합니다. 요청을 이해했지만 처리하는 중에 기술적인 문제가 발생했습니다. (JSON 파싱 오류)",
+                    language=language_code
+                )
+
         if is_calendar_list_query(last_user_msg) and not is_current_tool_result:
             logger.info("Planner override: calendar list query -> execute")
             parsed.mode = "execute"
@@ -854,26 +799,12 @@ CRITICAL: If 'intent' is 'Confirm and register all pending_calendar_events', you
 
     executor_model = settings.LLM_MODEL_EXECUTOR or settings.LLM_MODEL_PLANNER
     
-    primary_llm = get_llm(model=executor_model, format="json", is_complex=True)
-    fallback_llm = get_llm(model=executor_model, format="", is_complex=True)
-    modern_llm = primary_llm.with_fallbacks([fallback_llm])
-    
     prompt = [SystemMessage(content=system_prompt), HumanMessage(content=f"Follow intent: {intent}")]
-    
+
     logger.info(f"Invoking Remote Executor ({executor_model}) - Prompt Length: {len(system_prompt)}")
     logger.info(f"[DEBUG] executor_node - PENDING EVENTS in prompt: {json.dumps(pending_events, ensure_ascii=False)}")
     try:
-        response = modern_llm.invoke(prompt)
-        content = response.content
-        json_str = extract_json(content)
-        if not json_str:
-             json_str = content
-        
-        try:
-            parsed = base_executor_parser.parse(json_str)
-        except Exception as parse_err:
-             logger.warn(f"Executor JSON parse failed: {parse_err}. Attempting fix...")
-             parsed = fix_json_with_llm(json_str, str(parse_err), base_executor_parser)
+        parsed = _structured(ExecutorResponse, prompt, model=executor_model, is_complex=True)
 
         if parsed.proposed_action:
              logger.info(f"Executor Decision: {parsed.proposed_action.tool}({parsed.proposed_action.args})")

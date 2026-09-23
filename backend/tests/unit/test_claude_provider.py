@@ -26,7 +26,8 @@ class TestClaudeProvider(unittest.TestCase):
 
     def test_local_only_kwargs_are_dropped(self):
         """get_llm() passes Ollama knobs and sampling params; ChatAnthropic must never see them."""
-        with patch("langchain_anthropic.ChatAnthropic") as mock_chat:
+        with patch("langchain_anthropic.ChatAnthropic") as mock_chat, \
+             patch.object(settings, "ANTHROPIC_API_KEY", "sk-ant-test"):
             provider = ClaudeProvider()
             provider.get_chat_model(
                 model="claude-opus-5",

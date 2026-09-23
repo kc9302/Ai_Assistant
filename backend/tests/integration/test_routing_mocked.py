@@ -35,7 +35,7 @@ def test_router_overrides_answer_for_travel(mock_get_llm, _mock_profile):
     mock_get_llm.return_value = DummyLLM('{"mode":"answer","reasoning":"chat"}')
 
     state = _state_with_user_message("osaka flight time")
-    result = router_node(state)
+    result = router_node(state, {})
 
     assert result["router_mode"] == "complex"
 
@@ -46,6 +46,6 @@ def test_router_keeps_answer_for_non_travel(mock_get_llm, _mock_profile):
     mock_get_llm.return_value = DummyLLM('{"mode":"answer","reasoning":"chat"}')
 
     state = _state_with_user_message("hello there")
-    result = router_node(state)
+    result = router_node(state, {})
 
     assert result["router_mode"] == "answer"
